@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrapworks — Junkyard Physics Sandbox</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div id="logo">🔧 SCRAPWORKS <span>Junkyard Physics Sandbox</span></div>
+    <div id="score">Score 0 · Parts 0 · Beams snapped 0</div>
+  </header>
+  <div id="toolbar" role="toolbar" aria-label="Build tools"></div>
+  <div id="stage">
+    <aside id="challenges" aria-label="Challenges"></aside>
+    <canvas id="game" width="1280" height="800"></canvas>
+    <div id="title" class="hidden">
+      <h1>SCRAPWORKS</h1>
+      <p class="tag">A junkyard physics sandbox. Build it. Break it. Build it better.</p>
+      <p class="keys">Drag to lay beams &amp; ropes · Click to drop balls, wheels &amp; crates · Grab to pull · Space pauses</p>
+      <p class="start">Click anywhere to start building</p>
+    </div>
+    <div id="banner" class="hidden"></div>
+  </div>
+  <footer id="bottombar">
+    <span id="hint">Build something, then break it better.</span>
+    <span id="status"></span>
+    <span id="fps">60 fps</span>
+  </footer>
+  <div id="debug" style="display:none"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
