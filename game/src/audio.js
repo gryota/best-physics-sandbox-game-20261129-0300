@@ -1,7 +1,5 @@
-// Scrapworks audio: every sound is synthesized with WebAudio — no audio
-// files, no network. Thuds are filtered noise, snaps are short cracks, the
-// boom is a low sine drop, and the win is a little three-note chime.
-
+// Scrapworks — synthesized WebAudio sounds. No audio files, no network.
+// Every AudioContext use is guarded: headless Chrome has none.
 export class SoundBank {
   constructor() {
     this.ctx = null;
@@ -10,75 +8,104 @@ export class SoundBank {
   }
 
   ensure() {
-    if (this.ctx) return;
+    if (this.ctx) return this.ctx;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
       this.ctx = new AC();
-    } catch {
+    } catch (e) {
       this.ctx = null;
     }
+    return this.ctx;
   }
 
-  play(name, x, strength = 0.5) {
-    if (this.muted) return;
-    this.ensure();
-    if (!this.ctx || this.ctx.state === 'suspended') {
-      if (this.ctx) this.ctx.resume().catch(() => {});
-      if (!this.ctx || this.ctx.state !== 'running') return;
-    }
-    // Pan by horizontal position so a crash on the left sounds left.
-    const pan = Math.max(-0.8, Math.min(0.8, (x / 1280) * 2 - 1));
-    const now = this.ctx.currentTime;
-    if (name === 'thud') {
-      if (now - this.lastThud < 0.05) return;
-      this.lastThud = now;
-      this.noiseBurst(now, 0.12, 300 + strength * 300, 0.25 * strength, pan);
-    } else if (name === 'snap') {
-      this.noiseBurst(now, 0.07, 1800, 0.4, pan);
-      this.tone(now, 220, 0.06, 'square', 0.12, pan);
-    } else if (name === 'boom') {
-      this.tone(now, 90, 0.5, 'sine', 0.7, pan, 30);
-      this.noiseBurst(now, 0.4, 500, 0.5, pan);
-    } else if (name === 'click') {
-      this.tone(now, 660, 0.05, 'sine', 0.15, 0);
-    } else if (name === 'win') {
-      [523, 659, 784].forEach((f, i) => this.tone(now + i * 0.12, f, 0.22, 'triangle', 0.3, 0));
-    } else if (name === 'place') {
-      this.tone(now, 440, 0.05, 'triangle', 0.18, pan);
-    }
+  pan(x) {
+    const ctx = this.ensure();
+    if (!ctx || !ctx.createStereoPanner) return null;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, (x - 640) / 640));
+    p.connect(ctx.destination);
+    return p;
   }
 
-  tone(when, freq, dur, type, vol, pan, slideTo) {
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    const panner = this.ctx.createStereoPanner();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, when);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, when + dur);
-    gain.gain.setValueAtTime(vol, when);
-    gain.gain.exponentialRampToValueAtTime(0.001, when + dur);
-    panner.pan.value = pan;
-    osc.connect(gain).connect(panner).connect(this.ctx.destination);
-    osc.start(when);
-    osc.stop(when + dur + 0.02);
-  }
-
-  noiseBurst(when, dur, cutoff, vol, pan) {
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+  noiseBurst(dur, filterFreq, gainVal, out) {
+    const ctx = this.ctx;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource();
+    const src = ctx.createBufferSource();
     src.buffer = buf;
-    const filter = this.ctx.createBiquadFilter();
+    const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = cutoff;
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(vol, when);
-    gain.gain.exponentialRampToValueAtTime(0.001, when + dur);
-    const panner = this.ctx.createStereoPanner();
-    panner.pan.value = pan;
-    src.connect(filter).connect(gain).connect(panner).connect(this.ctx.destination);
-    src.start(when);
+    filter.frequency.value = filterFreq;
+    const g = ctx.createGain();
+    g.gain.value = gainVal;
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(out || ctx.destination);
+    src.start();
+  }
+
+  tone(freq, dur, type, gainVal, out, slideTo) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ctx.currentTime);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainVal, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    o.connect(g);
+    g.connect(out || ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + dur);
+  }
+
+  play(name, x = 640, strength = 1) {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const out = this.pan(x);
+    try {
+      switch (name) {
+        case 'thud': {
+          const now = performance.now();
+          if (now - this.lastThud < 50) return; // throttle
+          this.lastThud = now;
+          this.noiseBurst(0.12, 300, 0.25 * strength, out);
+          break;
+        }
+        case 'snap':
+          this.noiseBurst(0.08, 2400, 0.3 * strength, out);
+          this.tone(880, 0.06, 'square', 0.12 * strength, out, 220);
+          break;
+        case 'boom':
+          this.tone(90, 0.6, 'sine', 0.6 * strength, out, 32);
+          this.noiseBurst(0.5, 500, 0.5 * strength, out);
+          break;
+        case 'click':
+          this.tone(1200, 0.04, 'square', 0.08, out);
+          break;
+        case 'place':
+          this.tone(520, 0.07, 'triangle', 0.15 * strength, out);
+          break;
+        case 'win':
+          [523, 659, 784].forEach((f, i) => {
+            setTimeout(() => this.tone(f, 0.22, 'triangle', 0.2, this.pan(x)), i * 110);
+          });
+          break;
+        default:
+          break;
+      }
+    } catch (e) {
+      // Audio must never break the game.
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
   }
 }

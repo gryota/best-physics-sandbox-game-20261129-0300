@@ -1,188 +1,220 @@
-/* Scrapworks — page chrome around the canvas. Dark workshop panels, amber
-   accents, big readable tool buttons: the toolbar has to read at a glance,
-   because the screenshots are judged on it. */
-
+/* Scrapworks — dark workshop panels, amber accent. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body { height: 100%; }
 
 body {
   background: #17141f;
-  color: #f2ead8;
+  color: #ece6da;
   font-family: "Segoe UI", system-ui, sans-serif;
-  overflow: hidden;
-}
-
-#app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  max-width: 1600px;
-  margin: 0 auto;
+  overflow: hidden;
 }
 
 #topbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 8px 14px;
+  gap: 24px;
   background: #221d2e;
-  border-bottom: 2px solid #3a3049;
+  padding: 0 16px;
+  height: 46px;
+  border-bottom: 2px solid #ffd94a;
+  flex: none;
 }
 
-#logo { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #ffd94a; }
-#logo span {
+.logo {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #ffd94a;
+}
+
+.top-stats { display: flex; gap: 18px; font-size: 14px; }
+.top-stats strong { color: #ffd94a; }
+
+.top-actions { margin-left: auto; display: flex; gap: 8px; }
+
+.action-btn {
+  background: #2e2839;
+  color: #ece6da;
+  border: 1px solid #4a4258;
+  border-radius: 6px;
+  padding: 6px 12px;
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #c9bda6;
-  margin-left: 8px;
+  cursor: pointer;
 }
-
-#score { font-size: 14px; font-weight: 700; color: #ffd94a; }
+.action-btn:hover { border-color: #ffd94a; }
+.action-btn.active { background: #ffd94a; color: #221d2e; font-weight: 700; }
 
 #toolbar {
   display: flex;
   gap: 6px;
-  padding: 8px 12px;
-  background: #241f31;
-  border-bottom: 2px solid #3a3049;
-  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: #1d1926;
+  border-bottom: 1px solid #332c44;
+  flex: none;
+  overflow-x: auto;
 }
 
-.tool {
+.tool-btn {
+  min-width: 74px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  min-width: 74px;
-  padding: 6px 6px 5px;
-  background: #332b45;
-  color: #f2ead8;
-  border: 2px solid #4a3f5e;
+  background: #2e2839;
+  color: #ece6da;
+  border: 1px solid #4a4258;
   border-radius: 8px;
+  padding: 5px 6px;
   cursor: pointer;
-  font-family: inherit;
+  font-size: 11px;
 }
-.tool:hover { background: #403654; border-color: #ffd94a; }
-.tool.active { background: #ffd94a; color: #221d2e; border-color: #ffd94a; }
-.tool .icon { font-size: 20px; line-height: 1; }
-.tool .name { font-size: 11px; font-weight: 700; }
-.tool .key {
-  font-size: 9px;
+.tool-btn:hover { border-color: #ffd94a; }
+.tool-btn.active { background: #ffd94a; color: #221d2e; border-color: #ffd94a; }
+.tool-btn.active .tool-key { color: #221d2e; }
+.tool-icon { font-size: 18px; line-height: 1; }
+.tool-name { font-weight: 600; white-space: nowrap; }
+.tool-key {
+  font-size: 10px;
   color: #9a8fb0;
-  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid currentColor;
   border-radius: 3px;
   padding: 0 4px;
 }
-.tool.active .key { color: #5a4a00; }
-.tool.action { border-style: dashed; }
+
+#layout {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
 
 #stage {
-  position: relative;
   flex: 1;
-  min-height: 0;
+  position: relative;
   display: flex;
-  background: #17141f;
+  align-items: center;
+  justify-content: center;
+  background: #100d16;
+  min-width: 0;
 }
-
-#challenges {
-  width: 208px;
-  flex: none;
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: #1d1828;
-  border-right: 2px solid #3a3049;
-  overflow-y: auto;
-}
-
-.challenge {
-  text-align: left;
-  padding: 10px;
-  background: #2c2540;
-  color: #f2ead8;
-  border: 2px solid #4a3f5e;
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: inherit;
-}
-.challenge:hover { border-color: #ffd94a; }
-.challenge.active { border-color: #37c978; background: #253d2e; }
-.challenge b { display: block; font-size: 14px; margin-bottom: 3px; color: #ffd94a; }
-.challenge.active b { color: #7be3a8; }
-.challenge span { font-size: 11.5px; line-height: 1.35; color: #c9bda6; }
 
 #game {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   display: block;
-  cursor: crosshair;
 }
 
-#title {
+#title-overlay {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(23, 20, 31, 0.72);
+  background: rgba(16, 13, 22, 0.55);
   cursor: pointer;
   text-align: center;
   z-index: 5;
 }
-#title.hidden, #banner.hidden { display: none; }
-#title h1 {
-  font-size: 84px;
-  font-weight: 900;
-  letter-spacing: 10px;
+#title-overlay.hidden { display: none; }
+#title-overlay h1 {
+  font-size: 64px;
+  letter-spacing: 6px;
   color: #ffd94a;
-  text-shadow: 0 4px 0 #7a5b00, 0 8px 24px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 4px 0 #7c4f22, 0 8px 24px rgba(0, 0, 0, 0.6);
 }
-#title .tag { font-size: 20px; color: #f2ead8; margin-top: 6px; }
-#title .keys { font-size: 14px; color: #c9bda6; margin-top: 18px; }
-#title .start {
-  font-size: 15px;
+#title-overlay .tagline { font-size: 20px; margin-top: 8px; color: #fff; }
+#title-overlay .start-line {
+  margin-top: 28px;
+  font-size: 16px;
   font-weight: 700;
   color: #37c978;
-  margin-top: 26px;
-  animation: pulse 1.4s infinite;
+  animation: pulse 1.4s ease-in-out infinite;
 }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+#title-overlay .credits { margin-top: 12px; font-size: 13px; color: #b8adC4; }
+@keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 
-#banner {
+#win-banner {
   position: absolute;
-  top: 14px;
+  top: 18px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 10px 22px;
-  background: #1d4a2c;
+  background: rgba(23, 20, 31, 0.92);
   border: 2px solid #37c978;
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
-  z-index: 6;
+  border-radius: 12px;
+  padding: 12px 28px;
   text-align: center;
+  z-index: 6;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
-#banner b { font-size: 18px; color: #7be3a8; }
-#banner span { font-size: 13px; color: #d8f5e2; }
+#win-banner.hidden { display: none; }
+#win-banner h2 { color: #37c978; font-size: 22px; }
+#win-banner p { color: #ffd94a; font-weight: 700; }
+
+#sidebar {
+  width: 208px;
+  flex: none;
+  background: #221d2e;
+  border-left: 1px solid #332c44;
+  padding: 12px;
+  overflow-y: auto;
+}
+#sidebar h2 { font-size: 17px; color: #ffd94a; }
+#challenge-goal { font-size: 13px; margin: 6px 0; color: #fff; }
+#challenge-hint { font-size: 12px; color: #b8adc4; margin-bottom: 10px; }
+#sidebar h3 { font-size: 13px; color: #9a8fb0; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 1px; }
+
+.challenge-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #2e2839;
+  color: #ece6da;
+  border: 1px solid #4a4258;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.challenge-card:hover { border-color: #ffd94a; }
+.challenge-card.active { border-color: #37c978; background: #2a3a2e; }
+.challenge-card strong { display: block; font-size: 13px; color: #ffd94a; }
+.challenge-card span { color: #b8adc4; }
+
+#feed { font-size: 12px; color: #d8cfc0; min-height: 64px; }
+#feed div { padding: 3px 0; border-bottom: 1px dashed #332c44; }
+
+.keys { margin-top: 14px; font-size: 11px; color: #9a8fb0; line-height: 1.5; }
 
 #bottombar {
+  flex: none;
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 14px;
+  gap: 24px;
+  align-items: center;
   background: #221d2e;
-  border-top: 2px solid #3a3049;
+  border-top: 1px solid #332c44;
+  padding: 5px 16px;
   font-size: 13px;
+  height: 30px;
 }
-#hint { color: #ffd94a; font-weight: 600; }
-#status { color: #c9bda6; flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#fps { color: #9a8fb0; }
+#hint { color: #ffd94a; }
+#status { color: #b8adc4; }
+#fps { margin-left: auto; color: #37c978; font-weight: 700; }
+
+#debug {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  font: 11px monospace;
+  color: #8f8;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 2px 6px;
+  white-space: pre;
+  z-index: 9;
+  pointer-events: none;
+}

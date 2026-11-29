@@ -1,191 +1,211 @@
-// Scrapworks input: the mouse and the keyboard, and every tool in the
-// toolbar. Dragging lays a beam, a rope or a spring between two points;
-// clicking drops a ball, a wheel, a crate or a bomb; grabbing holds a joint
-// on a spring to the cursor so the player can pull a wrecking ball back and
-// let it fly. Hotkeys 1-0 and X switch tools without touching the mouse.
-
-import { TOOLS } from './config.js';
+// Scrapworks — mouse + keyboard input: tools, drag placement, grab, pin.
 import {
-  makeBallPart, makeBeamPart, makeBombPart, makeCratePart,
-  makeRopePart, makeSpringPart, makeWheelPart,
+  makeBeamPart, makeBallPart, makeWheelPart, makeCratePart,
+  makeRopePart, makeSpringPart, makeBombPart,
 } from './parts.js';
-import { makeConstraint } from './physics.js';
+import { makeParticle, makeConstraint } from './physics.js';
+import { TOOLS } from './config.js';
 
 export class InputHandler {
   constructor(canvas, world, ui) {
     this.canvas = canvas;
     this.world = world;
-    this.ui = ui; // {onToolChange, onPlace, onWin...} callbacks from main
-    this.tool = 'grab';
+    this.ui = ui; // { sound, setTool, currentTool, onAction }
     this.mouse = { x: 0, y: 0, down: false };
     this.dragStart = null;
-    this.grabbed = null; // {particle, link}
-    this.hoverParticle = null;
-    this.bind();
-  }
+    this.grabLink = null;
+    this.grabAnchor = null;
+    this.grabPart = null;
 
-  bind() {
-    const canvas = this.canvas;
     canvas.addEventListener('mousedown', (e) => this.onDown(e));
     canvas.addEventListener('mousemove', (e) => this.onMove(e));
-    window.addEventListener('mouseup', (e) => this.onUp(e));
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mouseup', (e) => this.onUp(e));
+    canvas.addEventListener('mouseleave', () => this.onUp(null));
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
-  pos(e) {
+  toWorld(e) {
     const rect = this.canvas.getBoundingClientRect();
     return {
-      x: (e.clientX - rect.left) * (this.canvas.width / rect.width),
-      y: (e.clientY - rect.top) * (this.canvas.height / rect.height),
+      x: ((e.clientX - rect.left) / rect.width) * 1280,
+      y: ((e.clientY - rect.top) / rect.height) * 800,
     };
   }
 
-  nearestParticle(x, y, maxDist = 42) {
+  nearestParticle(x, y, maxDist, includeStatic = false) {
     let best = null;
     let bestD = maxDist;
     for (const p of this.world.physics.particles) {
-      if (p.static) continue;
+      if (p.invMass === 0 && !includeStatic) continue;
+      if (includeStatic) {
+        const part = this.world.parts.get(p.partId);
+        if (part && part.kind === 'platform') continue;
+      }
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < bestD) { bestD = d; best = p; }
     }
     return best;
   }
 
-  nearestPart(x, y, maxDist = 48) {
+  nearestPart(x, y, maxDist) {
     let best = null;
     let bestD = maxDist;
     for (const part of this.world.parts.values()) {
-      if (part.kind === 'platform') continue;
-      for (const p of part.particles) {
-        const d = Math.hypot(p.x - x, p.y - y);
-        if (d < bestD) { bestD = d; best = part; }
-      }
+      const c = this.world.partCenter(part);
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < bestD) { bestD = d; best = part; }
     }
     return best;
   }
 
   onDown(e) {
-    const { x, y } = this.pos(e);
-    this.mouse = { x, y, down: true };
-    const tool = TOOLS.find((t) => t.id === this.tool);
-    if (!tool) return;
-    if (tool.kind === 'grab') {
-      const p = this.nearestParticle(x, y, 60);
+    const pos = this.toWorld(e);
+    this.mouse.x = pos.x;
+    this.mouse.y = pos.y;
+    this.mouse.down = true;
+    const tool = this.ui.currentTool;
+    const ph = this.world.physics;
+
+    if (tool === 'grab') {
+      const p = this.nearestParticle(pos.x, pos.y, 60);
       if (p) {
-        const anchor = { x, y, px: x, py: y, invMass: 0, pinned: false, static: false, r: 0, partId: 0 };
-        const link = makeConstraint(anchor, p, 'spring', 0.4, Infinity, 0);
-        this.world.physics.addConstraint(link);
-        this.grabbed = { particle: p, anchor, link };
+        this.grabAnchor = makeParticle(pos.x, pos.y, 0, 0);
+        ph.addParticle(this.grabAnchor);
+        this.grabLink = makeConstraint(this.grabAnchor, p, 'beam', 0.4, Infinity, 0);
+        ph.addConstraint(this.grabLink);
+        this.grabPart = p;
       }
-    } else if (tool.kind === 'beam' || tool.kind === 'rope' || tool.kind === 'spring') {
-      this.dragStart = { x, y };
-    } else if (tool.kind === 'ball') {
-      this.place(makeBallPart(this.world.physics, x, y, 20));
-    } else if (tool.kind === 'wheel') {
-      this.place(makeWheelPart(this.world.physics, x, y, 22));
-    } else if (tool.kind === 'crate') {
-      this.place(makeCratePart(this.world.physics, x, y, 44));
-    } else if (tool.kind === 'bomb') {
-      this.place(makeBombPart(this.world.physics, x, y));
-    } else if (tool.kind === 'pin') {
-      const p = this.nearestParticle(x, y, 30);
+      return;
+    }
+    if (tool === 'beam' || tool === 'steel' || tool === 'rope' || tool === 'spring') {
+      this.dragStart = pos;
+      return;
+    }
+    if (tool === 'ball') {
+      this.world.addPart(makeBallPart(ph, pos.x, pos.y, 20));
+      this.ui.sound.play('place', pos.x, 0.8);
+      return;
+    }
+    if (tool === 'wheel') {
+      this.world.addPart(makeWheelPart(ph, pos.x, pos.y, 22));
+      this.ui.sound.play('place', pos.x, 0.8);
+      return;
+    }
+    if (tool === 'crate') {
+      this.world.addPart(makeCratePart(ph, pos.x, pos.y, 44));
+      this.ui.sound.play('place', pos.x, 0.8);
+      return;
+    }
+    if (tool === 'bomb') {
+      this.world.addPart(makeBombPart(ph, pos.x, pos.y));
+      this.ui.sound.play('place', pos.x, 0.8);
+      return;
+    }
+    if (tool === 'pin') {
+      const p = this.nearestParticle(pos.x, pos.y, 30, true);
       if (p) {
         p.pinned = !p.pinned;
-        this.ui.onSound('click', x);
+        // A user-pinned joint must hold: park its inverse mass at 0 so
+        // constraints cannot drag it, and restore it on unpin.
+        if (p.pinned) {
+          p._savedInvMass = p.invMass;
+          p.invMass = 0;
+        } else if (p._savedInvMass !== undefined) {
+          p.invMass = p._savedInvMass;
+          delete p._savedInvMass;
+        }
+        this.ui.sound.play('click', pos.x, 0.8);
+        this.world.log(p.pinned ? 'Joint pinned.' : 'Joint unpinned.');
       }
-    } else if (tool.kind === 'erase') {
-      const part = this.nearestPart(x, y, 60);
-      if (part) this.world.removePart(part.id);
+      return;
+    }
+    if (tool === 'erase') {
+      const part = this.nearestPart(pos.x, pos.y, 60);
+      if (part && part.kind !== 'platform') {
+        this.world.removePart(part.id);
+        this.ui.sound.play('click', pos.x, 0.8);
+        this.world.log(`Removed a ${part.kind}.`);
+      }
+      return;
     }
   }
 
   onMove(e) {
-    const { x, y } = this.pos(e);
-    this.mouse.x = x;
-    this.mouse.y = y;
-    if (this.grabbed) {
-      this.grabbed.anchor.x = x;
-      this.grabbed.anchor.y = y;
-      this.grabbed.anchor.px = x;
-      this.grabbed.anchor.py = y;
-    }
-    if (!this.mouse.down) {
-      this.hoverParticle = this.tool === 'pin' ? this.nearestParticle(x, y, 30) : null;
+    const pos = this.toWorld(e);
+    this.mouse.x = pos.x;
+    this.mouse.y = pos.y;
+    if (this.grabAnchor) {
+      this.grabAnchor.x = pos.x;
+      this.grabAnchor.y = pos.y;
+      this.grabAnchor.px = pos.x;
+      this.grabAnchor.py = pos.y;
     }
   }
 
   onUp(e) {
-    const { x, y } = this.pos(e);
+    if (e) {
+      const pos = this.toWorld(e);
+      this.mouse.x = pos.x;
+      this.mouse.y = pos.y;
+    }
     this.mouse.down = false;
-    if (this.grabbed) {
-      this.world.physics.constraints = this.world.physics.constraints.filter(
-        (c) => c !== this.grabbed.link,
-      );
-      this.grabbed = null;
-      return;
+    if (this.grabLink) {
+      this.world.physics.constraints =
+        this.world.physics.constraints.filter((c) => c !== this.grabLink);
+      this.world.physics.particles =
+        this.world.physics.particles.filter((p) => p !== this.grabAnchor);
+      this.grabLink = null;
+      this.grabAnchor = null;
+      this.grabPart = null;
     }
-    if (!this.dragStart) return;
-    const tool = TOOLS.find((t) => t.id === this.tool);
-    const { x: x1, y: y1 } = this.dragStart;
-    this.dragStart = null;
-    if (Math.hypot(x - x1, y - y1) < 14) return;
-    if (tool.kind === 'beam') {
-      this.place(makeBeamPart(this.world.physics, x1, y1, x, y, tool.material));
-    } else if (tool.kind === 'rope') {
-      const len = Math.hypot(x - x1, y - y1);
-      const segs = Math.max(4, Math.min(14, Math.round(len / 26)));
-      this.place(makeRopePart(this.world.physics, x1, y1, x, y, segs));
-    } else if (tool.kind === 'spring') {
-      this.place(makeSpringPart(this.world.physics, x1, y1, x, y));
+    if (this.dragStart) {
+      const a = this.dragStart;
+      const b = { x: this.mouse.x, y: this.mouse.y };
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      this.dragStart = null;
+      if (len < 14) return;
+      const ph = this.world.physics;
+      const tool = this.ui.currentTool;
+      if (tool === 'beam' || tool === 'steel') {
+        const minLen = 18;
+        const t = Math.max(1, minLen / len);
+        const bx = a.x + (b.x - a.x) * t;
+        const by = a.y + (b.y - a.y) * t;
+        this.world.addPart(makeBeamPart(ph, a.x, a.y, bx, by, tool === 'steel' ? 'steel' : 'wood'));
+      } else if (tool === 'rope') {
+        const segs = Math.max(4, Math.min(14, Math.round(len / 26)));
+        this.world.addPart(makeRopePart(ph, a.x, a.y, b.x, b.y, segs));
+      } else if (tool === 'spring') {
+        this.world.addPart(makeSpringPart(ph, a.x, a.y, b.x, b.y));
+      }
+      this.ui.sound.play('place', b.x, 0.8);
     }
-  }
-
-  place(part) {
-    if (!part) return;
-    this.world.addPart(part);
-    this.ui.onSound('place', part.particles[0].x);
-    if (this.ui.onPlace) this.ui.onPlace(part);
   }
 
   onKey(e) {
-    const tool = TOOLS.find((t) => t.hotkey === e.key || t.hotkey === e.key.toUpperCase());
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const key = e.key.toLowerCase();
+    const tool = TOOLS.find((t) => t.hotkey.toLowerCase() === key);
     if (tool) {
-      this.setTool(tool.id);
+      this.ui.setTool(tool.id);
       return;
     }
-    if (e.key === ' ') {
-      e.preventDefault();
-      this.ui.onTogglePause();
-    } else if (e.key === 'c' || e.key === 'C') {
-      this.ui.onClear();
-    } else if (e.key === 'm' || e.key === 'M') {
-      this.ui.onToggleMute();
-    } else if (e.key === 'w' || e.key === 'W') {
-      this.ui.onToggleWind();
-    }
+    if (key === ' ') { e.preventDefault(); this.ui.onAction('pause'); }
+    else if (key === 'c') this.ui.onAction('clear');
+    else if (key === 'm') this.ui.onAction('mute');
+    else if (key === 'w') this.ui.onAction('wind');
   }
 
-  setTool(id) {
-    this.tool = id;
-    if (this.ui.onToolChange) this.ui.onToolChange(id);
-  }
-
-  // What the renderer draws for the current drag or grab.
+  // Lines the renderer draws: the current drag preview and the grab tether.
   overlay() {
+    let dragLine = null;
+    let grabLine = null;
     if (this.dragStart && this.mouse.down) {
-      return {
-        dragLine: { x1: this.dragStart.x, y1: this.dragStart.y, x2: this.mouse.x, y2: this.mouse.y },
-      };
+      dragLine = { x1: this.dragStart.x, y1: this.dragStart.y, x2: this.mouse.x, y2: this.mouse.y };
     }
-    if (this.grabbed) {
-      return {
-        grabLine: {
-          x1: this.grabbed.particle.x, y1: this.grabbed.particle.y,
-          x2: this.mouse.x, y2: this.mouse.y,
-        },
-      };
+    if (this.grabAnchor && this.grabPart) {
+      grabLine = { x1: this.grabAnchor.x, y1: this.grabAnchor.y, x2: this.grabPart.x, y2: this.grabPart.y };
     }
-    return {};
+    return { dragLine, grabLine };
   }
 }

@@ -1,136 +1,127 @@
-// Scrapworks challenges: the goals beyond free play. Each one builds its
-// own starting scene out of platforms and parts, then watches the world
-// every frame for its win condition — a ball past a flag, crates off a
-// pedestal, an egg resting gently in a nest.
-
-import { WORLD } from './config.js';
+// Scrapworks — challenge builders + win checks.
+// Spawn heights matter: a part resting on a platform must sit so its
+// particles are exactly at capsule rest distance, or the spawn pop
+// compresses links past breakStrain. Ground platform (thickness 24, half
+// 12, top surface y=700): crate center y = 712-38 = 674; ball/wheel center
+// = 712-34 = 678. Pedestal (thickness 16, half 8): crate row 0 center =
+// 712-50 = 662, rows step 46.
 import {
-  makeBallPart, makeCratePart, makeEggPart, makePlatform, makeRopePart,
-  makeWheelPart,
+  makePlatform, makeBallPart, makeCratePart, makeRopePart,
+  makeWheelPart, makeEggPart,
 } from './parts.js';
 import { makeConstraint } from './physics.js';
 
-export const FLAG = { x: 0, y: 0 }; // set by the bridge setup, read by render
+function ground(physics) {
+  return makePlatform(physics, 0, 712, 1280, 712, 24);
+}
 
 export function buildBridgeChallenge(world) {
-  const ground = WORLD.groundY;
-  // Left cliff and right cliff with a ravine between them.
-  makePlatform(world.physics, 0, ground, 470, ground, 24);
-  makePlatform(world.physics, 810, ground, WORLD.width, ground, 24);
-  // A sheer drop: the ravine floor is below, so a failed bridge is lost.
-  makePlatform(world.physics, 470, ground + 60, 810, ground + 60, 10);
-  // The test ball waits on the left cliff; the flag stands on the right.
-  const ball = world.addPart(makeBallPart(world.physics, 120, ground - 60, 22));
+  const ph = world.physics;
+  world.addPart(makePlatform(ph, 0, 712, 470, 712, 24)); // left cliff
+  world.addPart(makePlatform(ph, 810, 712, 1280, 712, 24)); // right cliff
+  world.addPart(makePlatform(ph, 470, 772, 810, 772, 10)); // ravine floor
+  ph.floorGap = { x1: 470, x2: 810 };
+  const ball = makeBallPart(ph, 120, 652, 22);
   ball.testBall = true;
-  FLAG.x = 1080;
-  FLAG.y = ground;
-  return { hint: 'Pin beams to the cliff edges, then roll the ball across.' };
+  world.addPart(ball);
+  return { flag: { x: 1080, y: 712 }, testBall: ball };
 }
 
 export function buildTowerChallenge(world) {
-  const ground = WORLD.groundY;
-  makePlatform(world.physics, 0, ground, WORLD.width, ground, 24);
-  // Pedestal in the middle, tower of crates on it.
-  makePlatform(world.physics, 560, ground - 16, 820, ground - 16, 16);
+  const ph = world.physics;
+  world.addPart(ground(ph));
+  world.addPart(makePlatform(ph, 560, 696, 820, 696, 16)); // pedestal
   const crates = [];
   const rows = [4, 3, 2, 1];
   rows.forEach((count, row) => {
+    const y = 662 - row * 46;
     for (let i = 0; i < count; i++) {
-      const x = 690 - (count - 1) * 24 + i * 48;
-      const y = ground - 50 - row * 46;
-      const c = world.addPart(makeCratePart(world.physics, x, y, 44));
+      const x = 690 + (i - (count - 1) / 2) * 48;
+      const c = makeCratePart(ph, x, y, 44);
       c.towerCrate = true;
+      world.addPart(c);
       crates.push(c);
     }
   });
-  // The wrecking ball hangs from a rope under a crane arm on the left.
-  makePlatform(world.physics, 60, 96, 340, 96, 12);
-  const rope = makeRopePart(world.physics, 250, 100, 250, 210, 6);
+  world.addPart(makePlatform(ph, 60, 96, 340, 96, 12)); // crane arm
+  const rope = makeRopePart(ph, 250, 100, 250, 210, 6);
   rope.particles[0].pinned = true;
   world.addPart(rope);
-  const ball = world.addPart(makeBallPart(world.physics, 250, 244, 34));
-  ball.wrecking = true;
-  const link = makeConstraint(rope.particles[rope.particles.length - 1], ball.particles[0], 'rope', 1, Infinity, ball.id);
-  link.partId = ball.id;
-  world.physics.addConstraint(link);
-  return { hint: 'Grab the wrecking ball, drag it back, let go!' };
+  const wrecker = makeBallPart(ph, 250, 244, 34);
+  wrecker.wrecking = true;
+  world.addPart(wrecker);
+  // Hang the wrecking ball off the rope end.
+  const hang = makeConstraint(rope.particles[rope.particles.length - 1],
+    wrecker.particles[0], 'rope', 1, Infinity, wrecker.id);
+  hang.thickness = 2;
+  ph.addConstraint(hang);
+  wrecker.constraints.push(hang);
+  return { crates, wrecker };
 }
 
 export function buildEggChallenge(world) {
-  const ground = WORLD.groundY;
-  makePlatform(world.physics, 0, ground, WORLD.width, ground, 24);
-  // A ramp cliff on the left, the nest ring on the right.
-  makePlatform(world.physics, 0, ground, 300, ground, 24);
-  makePlatform(world.physics, 300, ground - 150, 560, ground - 150, 14);
-  makePlatform(world.physics, 980, ground, WORLD.width, ground, 24);
-  const egg = world.addPart(makeEggPart(world.physics, 130, ground - 40));
+  const ph = world.physics;
+  world.addPart(ground(ph));
+  world.addPart(makePlatform(ph, 300, 562, 560, 562, 14)); // high ledge
+  world.addPart(makePlatform(ph, 980, 712, 1280, 712, 24)); // right platform
+  const egg = makeEggPart(ph, 130, 672);
   egg.precious = true;
-  // The nest is a real cup, not just a drawing: two short lips the egg can
-  // roll into and settle in, so the win check has something to find.
-  makePlatform(world.physics, 1085, ground, 1102, ground - 40, 8);
-  makePlatform(world.physics, 1155, ground, 1138, ground - 40, 8);
-  return {
-    hint: 'Build a ramp from the high ledge and roll the egg into the nest.',
-    nest: { x: 1120, y: ground - 30, r: 52 },
-  };
+  world.addPart(egg);
+  // Nest cup lips.
+  world.addPart(makePlatform(ph, 1085, 712, 1102, 672, 8));
+  world.addPart(makePlatform(ph, 1155, 712, 1138, 672, 8));
+  return { egg, nest: { x: 1120, y: 682, r: 52 } };
 }
 
 export function buildFreeChallenge(world) {
-  const ground = WORLD.groundY;
-  makePlatform(world.physics, 0, ground, WORLD.width, ground, 24);
-  // A starter pile so the yard never looks empty: a crate stack, a wheel,
-  // and a beam leaning on a barrel.
-  world.addPart(makeCratePart(world.physics, 880, ground - 38, 44));
-  world.addPart(makeCratePart(world.physics, 880, ground - 84, 44));
-  world.addPart(makeCratePart(world.physics, 924, ground - 38, 44));
-  const wheel = world.addPart(makeWheelPart(world.physics, 300, ground - 34, 24));
-  wheel.motor = true;
-  return { hint: 'Every tool is yours. Build, then break.' };
+  const ph = world.physics;
+  world.addPart(ground(ph));
+  world.addPart(makeCratePart(ph, 880, 674, 44));
+  world.addPart(makeCratePart(ph, 880, 628, 44));
+  world.addPart(makeCratePart(ph, 924, 674, 44));
+  const wheel = makeWheelPart(ph, 300, 678, 24);
+  world.addPart(wheel);
+  return { wheel };
 }
 
-// Win checks, run once a frame. Each returns true the moment it is won.
-export function checkBridgeWin(world) {
-  for (const part of world.parts.values()) {
-    if (!part.testBall) continue;
-    const p = part.particles[0];
-    if (p.x > FLAG.x - 20 && p.y > WORLD.groundY - 120) return true;
-  }
-  return false;
+export const CHALLENGE_BUILDERS = {
+  bridge: buildBridgeChallenge,
+  tower: buildTowerChallenge,
+  egg: buildEggChallenge,
+  free: buildFreeChallenge,
+};
+
+function ballSpeed(ball) {
+  const p = ball.particles[0];
+  return Math.hypot(p.x - p.px, p.y - p.py);
 }
 
-export function checkTowerWin(world) {
-  let down = 0;
-  for (const part of world.parts.values()) {
-    if (!part.towerCrate) continue;
-    const c = partCenterOf(part);
-    // A crate counts as toppled once it has fallen to the ground or been
-    // shoved clear off the pedestal (560..820).
-    if (c.y > WORLD.groundY - 30 || c.x < 540 || c.x > 840) down += 1;
-  }
-  world.cratesToppled = down;
-  return down >= 8;
-}
-
-export function checkEggWin(world, nest) {
-  if (!nest) return false;
-  for (const part of world.parts.values()) {
-    if (!part.precious) continue;
-    const p = part.particles[0];
-    const d = Math.hypot(p.x - nest.x, p.y - nest.y);
-    const speed = Math.hypot(p.x - p.px, p.y - p.py);
-    if (d < nest.r && speed < 1.2) return true;
-    if (speed > 9 && !part.cracked) {
-      part.cracked = true;
-      world.log('The egg cracked! Too fast. Try a gentler ramp.');
+export const CHALLENGE_CHECKS = {
+  bridge(world) {
+    const ball = world.challengeMeta.testBall;
+    if (!ball) return false;
+    const p = ball.particles[0];
+    return p.x > 1060 && p.y > 592;
+  },
+  tower(world) {
+    const crates = world.challengeMeta.crates || [];
+    let knocked = 0;
+    for (const c of crates) {
+      const ctr = world.partCenter(c);
+      if (ctr.y > 682 || ctr.x < 540 || ctr.x > 840) knocked++;
     }
-  }
-  return false;
-}
-
-function partCenterOf(part) {
-  const ps = part.particles;
-  let x = 0;
-  let y = 0;
-  for (const p of ps) { x += p.x; y += p.y; }
-  return { x: x / ps.length, y: y / ps.length };
-}
+    return knocked >= 8;
+  },
+  egg(world) {
+    const { egg, nest } = world.challengeMeta;
+    if (!egg || !nest) return false;
+    const p = egg.particles[0];
+    const speed = ballSpeed(egg);
+    if (speed > 9 && !egg.cracked) {
+      egg.cracked = true;
+      world.log('Careful! The egg cracked — slow down.');
+    }
+    return Math.hypot(p.x - nest.x, p.y - nest.y) < nest.r && speed < 1.2;
+  },
+  free() { return false; }, // free build has no win condition
+};

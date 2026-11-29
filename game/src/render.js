@@ -1,303 +1,263 @@
-// Scrapworks render: everything the player sees, drawn on one canvas.
-// The yard is a junkyard at sunset — a warm sky, crane and container
-// silhouettes, dirt ground — and every part is drawn with its material's
-// texture, so wood reads as wood and steel as steel. Beams under strain glow
-// red at their joints, which is how the game shows force before a snap.
-
-import { WORLD } from './config.js';
-import { FLAG } from './challenges.js';
+// Scrapworks — canvas renderer: sunset junkyard, parts, effects.
+import { MATERIALS } from './config.js';
 
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.clouds = [
-      { x: 120, y: 90, s: 1.2 }, { x: 520, y: 60, s: 0.9 },
-      { x: 900, y: 110, s: 1.4 }, { x: 1150, y: 70, s: 0.8 },
+      { x: 120, y: 90, w: 180, s: 1 },
+      { x: 520, y: 60, w: 240, s: 0.7 },
+      { x: 900, y: 110, w: 200, s: 0.9 },
+      { x: 1150, y: 70, w: 150, s: 0.6 },
     ];
   }
 
   draw(view) {
-    const { ctx } = this;
     const { world } = view;
+    const ctx = this.ctx;
     ctx.save();
-    if (world.shake > 0) {
+    if (world.shake > 0.3) {
       ctx.translate((Math.random() - 0.5) * world.shake, (Math.random() - 0.5) * world.shake);
     }
     this.drawSky(ctx);
-    this.drawBackground(ctx);
+    this.drawSilhouettes(ctx);
     this.drawGround(ctx);
-    if (view.challengeId === 'bridge') this.drawFlag(ctx);
-    if (view.nest) this.drawNest(ctx, view.nest);
+    const meta = world.challengeMeta || {};
+    if (meta.flag) this.drawFlag(ctx, meta.flag);
+    if (meta.nest) this.drawNest(ctx, meta.nest);
     this.drawParts(ctx, world);
     this.drawEffects(ctx, world);
     if (view.dragLine) this.drawDragLine(ctx, view.dragLine);
     if (view.grabLine) this.drawGrabLine(ctx, view.grabLine);
-    if (world.flash > 0) {
-      ctx.fillStyle = `rgba(255, 220, 140, ${world.flash * 0.55})`;
-      ctx.fillRect(-20, -20, WORLD.width + 40, WORLD.height + 40);
-    }
     ctx.restore();
+    if (world.flash > 0.02) {
+      ctx.fillStyle = `rgba(255, 240, 200, ${world.flash * 0.55})`;
+      ctx.fillRect(0, 0, 1280, 800);
+    }
   }
 
   drawSky(ctx) {
-    const g = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+    const g = ctx.createLinearGradient(0, 0, 0, 712);
     g.addColorStop(0, '#2b2a55');
     g.addColorStop(0.45, '#7a4a6e');
     g.addColorStop(0.75, '#e08a4c');
     g.addColorStop(1, '#f7b267');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    ctx.fillRect(0, 0, 1280, 712);
     // Low sun.
-    const sun = ctx.createRadialGradient(1010, 180, 8, 1010, 180, 120);
-    sun.addColorStop(0, 'rgba(255, 236, 180, 0.95)');
-    sun.addColorStop(0.4, 'rgba(255, 190, 110, 0.45)');
-    sun.addColorStop(1, 'rgba(255, 190, 110, 0)');
-    ctx.fillStyle = sun;
-    ctx.fillRect(880, 50, 260, 260);
-    ctx.fillStyle = '#ffe9b0';
+    const sg = ctx.createRadialGradient(1020, 560, 10, 1020, 560, 150);
+    sg.addColorStop(0, 'rgba(255, 236, 170, 0.95)');
+    sg.addColorStop(0.4, 'rgba(255, 190, 90, 0.55)');
+    sg.addColorStop(1, 'rgba(255, 170, 80, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(850, 390, 340, 340);
+    ctx.fillStyle = '#ffdf8a';
     ctx.beginPath();
-    ctx.arc(1010, 180, 34, 0, Math.PI * 2);
+    ctx.arc(1020, 560, 46, 0, Math.PI * 2);
     ctx.fill();
-    // Drifting clouds.
-    ctx.fillStyle = 'rgba(255, 214, 180, 0.35)';
+    // Clouds.
+    ctx.fillStyle = 'rgba(255, 205, 170, 0.28)';
     for (const c of this.clouds) {
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y, 70 * c.s, 16 * c.s, 0, 0, Math.PI * 2);
-      ctx.ellipse(c.x + 40 * c.s, c.y + 6, 50 * c.s, 13 * c.s, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x, c.y, c.w / 2, 16 * c.s + 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x + 40, c.y + 8, c.w / 3, 12 * c.s + 6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  drawBackground(ctx) {
-    // Distant junkyard silhouettes: a crane, stacked containers, a fence.
-    ctx.fillStyle = 'rgba(43, 34, 66, 0.55)';
-    // Crane.
-    ctx.fillRect(80, 300, 18, 412);
-    ctx.fillRect(80, 300, 260, 14);
-    ctx.fillRect(300, 314, 10, 60);
+  drawSilhouettes(ctx) {
+    ctx.fillStyle = 'rgba(43, 32, 54, 0.85)';
+    // Crane tower + jib with a hanging cable and hook block at x ~328.
+    ctx.fillRect(96, 300, 26, 412);
+    ctx.fillRect(96, 300, 260, 18);
+    ctx.fillRect(300, 318, 10, 60);
+    ctx.strokeStyle = 'rgba(43, 32, 54, 0.9)';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(98, 300); ctx.lineTo(180, 380); ctx.lineTo(180, 396); ctx.lineTo(98, 314);
-    ctx.fill();
-    // Crane cable and hook block hanging from the arm tip.
-    ctx.fillRect(328, 314, 3, 110);
-    ctx.fillRect(316, 424, 28, 20);
-    // Containers.
-    ctx.fillStyle = 'rgba(58, 44, 74, 0.6)';
-    ctx.fillRect(1080, 620, 150, 92);
-    ctx.fillRect(1100, 548, 130, 72);
-    ctx.fillRect(150, 660, 120, 52);
-    ctx.fillStyle = 'rgba(255, 190, 120, 0.16)';
-    for (let i = 0; i < 5; i++) ctx.fillRect(1092 + i * 28, 628, 10, 76);
+    ctx.moveTo(328, 318);
+    ctx.lineTo(328, 430);
+    ctx.stroke();
+    ctx.fillRect(312, 430, 32, 26);
+    // Stacked containers.
+    ctx.fillStyle = 'rgba(52, 38, 60, 0.9)';
+    ctx.fillRect(60, 620, 150, 92);
+    ctx.fillRect(80, 540, 130, 80);
+    ctx.fillRect(1080, 600, 140, 112);
+    ctx.fillRect(1120, 520, 100, 80);
     // Fence posts along the back.
-    ctx.fillStyle = 'rgba(43, 34, 66, 0.5)';
-    for (let x = 0; x < WORLD.width; x += 64) ctx.fillRect(x, 668, 6, 44);
-    ctx.fillRect(0, 668, WORLD.width, 5);
+    ctx.fillStyle = 'rgba(43, 32, 54, 0.7)';
+    for (let x = 240; x < 1280; x += 72) ctx.fillRect(x, 660, 6, 52);
+    ctx.fillRect(230, 668, 1050, 4);
   }
 
   drawGround(ctx) {
-    const g = ctx.createLinearGradient(0, WORLD.groundY, 0, WORLD.height);
-    g.addColorStop(0, '#6b4a2f');
-    g.addColorStop(0.25, '#54371f');
-    g.addColorStop(1, '#3a2413');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, WORLD.groundY, WORLD.width, WORLD.height - WORLD.groundY);
-    ctx.fillStyle = '#7d5a35';
-    ctx.fillRect(0, WORLD.groundY, WORLD.width, 5);
-    // Dirt speckles.
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillStyle = '#4a3220';
+    ctx.fillRect(0, 712, 1280, 88);
+    ctx.fillStyle = '#5d4028';
+    ctx.fillRect(0, 712, 1280, 10);
+    ctx.fillStyle = '#6b4c2f';
     for (let i = 0; i < 90; i++) {
-      const x = (i * 137) % WORLD.width;
-      const y = WORLD.groundY + 12 + ((i * 53) % 70);
-      ctx.fillRect(x, y, 3 + (i % 3), 2);
+      const x = (i * 137) % 1280;
+      const y = 724 + ((i * 53) % 66);
+      ctx.fillRect(x, y, 3, 2);
     }
-    // Grass tufts on the lip.
-    ctx.strokeStyle = '#5d7a3a';
+    // Grass tufts on the top edge.
+    ctx.strokeStyle = '#7d9b4a';
     ctx.lineWidth = 2;
-    for (let x = 20; x < WORLD.width; x += 90) {
+    for (let x = 30; x < 1280; x += 97) {
       ctx.beginPath();
-      ctx.moveTo(x, WORLD.groundY);
-      ctx.lineTo(x - 4, WORLD.groundY - 9);
-      ctx.moveTo(x + 6, WORLD.groundY);
-      ctx.lineTo(x + 10, WORLD.groundY - 8);
+      ctx.moveTo(x, 712);
+      ctx.lineTo(x - 4, 700);
+      ctx.moveTo(x + 4, 712);
+      ctx.lineTo(x + 8, 701);
       ctx.stroke();
     }
   }
 
-  drawFlag(ctx) {
-    const { x, y } = FLAG;
-    ctx.strokeStyle = '#e8e0d0';
+  drawFlag(ctx, flag) {
+    ctx.strokeStyle = '#e8e8e8';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, y - 84);
+    ctx.moveTo(flag.x, flag.y);
+    ctx.lineTo(flag.x, flag.y - 92);
     ctx.stroke();
     ctx.fillStyle = '#37c978';
     ctx.beginPath();
-    ctx.moveTo(x, y - 84);
-    ctx.lineTo(x + 44, y - 70);
-    ctx.lineTo(x, y - 56);
+    ctx.moveTo(flag.x, flag.y - 92);
+    ctx.lineTo(flag.x + 52, flag.y - 78);
+    ctx.lineTo(flag.x, flag.y - 62);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#e8e0d0';
+    ctx.fillStyle = '#fff';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('FLAG', x - 6, y - 92);
+    ctx.fillText('GOAL', flag.x + 4, flag.y - 100);
   }
 
   drawNest(ctx, nest) {
-    ctx.strokeStyle = '#c98f3d';
+    ctx.strokeStyle = '#8a5f2c';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(nest.x, nest.y, nest.r, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.arc(nest.x, nest.y + 6, nest.r, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
-    ctx.strokeStyle = '#8a5f22';
+    ctx.strokeStyle = 'rgba(138, 95, 44, 0.5)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(nest.x, nest.y + 4, nest.r - 8, Math.PI * 0.2, Math.PI * 0.8);
+    ctx.arc(nest.x, nest.y + 6, nest.r - 10, 0.2 * Math.PI, 0.8 * Math.PI);
     ctx.stroke();
-    ctx.fillStyle = '#e8e0d0';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('NEST', nest.x - 18, nest.y - nest.r - 8);
   }
 
   drawParts(ctx, world) {
-    // Platforms first (they sit behind loose parts), then everything else.
-    const parts = [...world.parts.values()];
-    for (const part of parts) if (part.kind === 'platform') this.drawPlatform(ctx, part);
-    for (const part of parts) {
-      if (part.kind === 'platform') continue;
-      if (part.kind === 'beam') this.drawBeam(ctx, part);
-      else if (part.kind === 'ball') this.drawBall(ctx, part);
-      else if (part.kind === 'wheel') this.drawWheel(ctx, part);
-      else if (part.kind === 'crate') this.drawCrate(ctx, part);
-      else if (part.kind === 'rope') this.drawRope(ctx, part);
-      else if (part.kind === 'spring') this.drawSpring(ctx, part);
-      else if (part.kind === 'bomb') this.drawBomb(ctx, part);
-      else if (part.kind === 'egg') this.drawEgg(ctx, part);
+    for (const part of world.parts.values()) {
+      if (part.kind === 'platform') this.drawPlatform(ctx, part);
+    }
+    for (const part of world.parts.values()) {
+      switch (part.kind) {
+        case 'beam': this.drawBeam(ctx, part); break;
+        case 'ball': this.drawBall(ctx, part); break;
+        case 'wheel': this.drawWheel(ctx, part); break;
+        case 'crate': this.drawCrate(ctx, part); break;
+        case 'rope': this.drawRope(ctx, part); break;
+        case 'spring': this.drawSpring(ctx, part); break;
+        case 'bomb': this.drawBomb(ctx, part, world.time); break;
+        case 'egg': this.drawEgg(ctx, part); break;
+        default: break;
+      }
+    }
+    // Red strain glow at stressed beam joints.
+    for (const c of world.physics.constraints) {
+      if (c.broken || c.type !== 'beam') continue;
+      if (Math.abs(c.strain) > 0.025 || c.stress > 0.4) {
+        const mx = (c.a.x + c.b.x) / 2;
+        const my = (c.a.y + c.b.y) / 2;
+        const g = ctx.createRadialGradient(mx, my, 1, mx, my, 18);
+        g.addColorStop(0, 'rgba(255, 60, 40, 0.85)');
+        g.addColorStop(1, 'rgba(255, 60, 40, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(mx, my, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      c.stress *= 0.95;
     }
   }
 
   drawPlatform(ctx, part) {
     const [a, b] = part.particles;
-    ctx.strokeStyle = '#4c3a26';
+    const t = part.constraints[0].thickness;
+    ctx.strokeStyle = '#3d2b18';
     ctx.lineCap = 'round';
-    ctx.lineWidth = 16;
+    ctx.lineWidth = t * 2;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
-    ctx.strokeStyle = '#6b5232';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#6b4c2f';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y - 2);
-    ctx.lineTo(b.x, b.y - 2);
+    ctx.moveTo(a.x, a.y - t);
+    ctx.lineTo(b.x, b.y - t);
     ctx.stroke();
-  }
-
-  beamStyle(ctx, material, strain) {
-    const hot = Math.min(1, Math.abs(strain) / 0.1);
-    if (material === 'steel') {
-      const g = ctx.createLinearGradient(0, 0, 0, 1);
-      void g;
-      return { fill: hot > 0.4 ? '#c96a5a' : '#8d9aa8', edge: '#5d6b7a', hot };
-    }
-    return { fill: hot > 0.4 ? '#c96a4e' : '#b07a3e', edge: '#7d5527', hot };
   }
 
   drawBeam(ctx, part) {
-    const link = part.constraints[0];
-    if (!link) return;
-    const { a, b } = link;
-    const mat = this.beamStyle(ctx, part.material, link.strain);
-    const thick = part.material === 'steel' ? 8 : 10;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    ctx.save();
-    ctx.translate(a.x, a.y);
-    ctx.rotate(Math.atan2(dy, dx));
-    ctx.fillStyle = mat.fill;
-    ctx.strokeStyle = mat.edge;
+    const [a, b] = part.particles;
+    const c = part.constraints[0];
+    const m = MATERIALS[part.material];
+    const t = c.thickness;
+    // Body.
+    ctx.strokeStyle = m.color;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = t * 2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    // Grain line + rivets.
+    ctx.strokeStyle = m.dark;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.rect(0, -thick / 2, len, thick);
-    ctx.fill();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
     ctx.stroke();
-    // Wood grain or steel rivets along the beam.
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(6, -thick / 4);
-    ctx.lineTo(len - 6, -thick / 4);
-    ctx.moveTo(6, thick / 4);
-    ctx.lineTo(len - 6, thick / 4);
-    ctx.stroke();
-    if (part.material === 'steel') {
-      ctx.fillStyle = '#5d6b7a';
-      for (const rx of [14, len - 14]) {
-        ctx.beginPath();
-        ctx.arc(rx, 0, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-    // Strain glow at the joints: redder means closer to snapping.
-    if (mat.hot > 0.25) {
-      ctx.fillStyle = `rgba(255, 60, 30, ${(mat.hot - 0.25) * 0.9})`;
-      for (const p of [a, b]) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    this.drawJoint(ctx, a);
-    this.drawJoint(ctx, b);
-  }
-
-  drawJoint(ctx, p) {
-    if (p.pinned) {
-      ctx.fillStyle = '#ffd94a';
-      ctx.strokeStyle = '#7a5b00';
-      ctx.lineWidth = 1.5;
+    ctx.fillStyle = m.light;
+    for (const p of [a, b]) {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (c.broken) {
+      ctx.strokeStyle = 'rgba(255,80,60,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo((a.x + b.x) / 2 - 6, (a.y + b.y) / 2 - 6);
+      ctx.lineTo((a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 6);
+      ctx.moveTo((a.x + b.x) / 2 + 6, (a.y + b.y) / 2 - 6);
+      ctx.lineTo((a.x + b.x) / 2 - 6, (a.y + b.y) / 2 + 6);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#7a5b00';
-      ctx.fill();
-    } else {
-      ctx.fillStyle = 'rgba(40, 26, 12, 0.8)';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
   drawBall(ctx, part) {
     const p = part.particles[0];
-    const r = part.radius;
-    const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
-    g.addColorStop(0, '#dfe8f2');
-    g.addColorStop(0.5, '#8d9aa8');
-    g.addColorStop(1, '#4c5a68');
+    const g = ctx.createRadialGradient(p.x - 7, p.y - 8, 2, p.x, p.y, p.r);
+    g.addColorStop(0, '#e8eef7');
+    g.addColorStop(0.5, '#8d9bb5');
+    g.addColorStop(1, '#4a5568');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#333f4a';
+    ctx.strokeStyle = '#2f3644';
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillStyle = '#fff';
     ctx.beginPath();
-    ctx.arc(p.x - r * 0.35, p.y - r * 0.4, r * 0.22, 0, Math.PI * 2);
+    ctx.arc(p.x - 7, p.y - 9, 4, 0, Math.PI * 2);
     ctx.fill();
     if (part.wrecking) {
-      ctx.fillStyle = '#ffd94a';
-      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#1c2430';
+      ctx.font = `bold ${Math.max(10, p.r * 0.42)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText('WRECKER', p.x, p.y + 4);
       ctx.textAlign = 'left';
@@ -306,145 +266,144 @@ export class Renderer {
 
   drawWheel(ctx, part) {
     const p = part.particles[0];
-    const r = part.radius;
-    ctx.fillStyle = '#2b2b30';
+    ctx.fillStyle = '#22242c';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#151517';
+    ctx.strokeStyle = '#565b6b';
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = '#c8ccd4';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-    // Spokes rotate with the spin the world tracks.
-    ctx.strokeStyle = '#5d6b7a';
+    // Rotating spokes from part.spin.
+    ctx.strokeStyle = '#c8ccd8';
     ctx.lineWidth = 3;
     for (let i = 0; i < 3; i++) {
       const a = part.spin + (i * Math.PI) / 3;
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x + Math.cos(a) * r * 0.9, p.y + Math.sin(a) * r * 0.9);
+      ctx.moveTo(p.x - Math.cos(a) * (p.r - 4), p.y - Math.sin(a) * (p.r - 4));
+      ctx.lineTo(p.x + Math.cos(a) * (p.r - 4), p.y + Math.sin(a) * (p.r - 4));
       ctx.stroke();
     }
-    ctx.fillStyle = '#2b2b30';
+    ctx.fillStyle = '#ffd94a';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
     ctx.fill();
   }
 
   drawCrate(ctx, part) {
-    const ps = part.particles;
-    ctx.fillStyle = '#c98f3d';
-    ctx.strokeStyle = '#8a5f22';
-    ctx.lineWidth = 2;
+    const [tl, tr, br, bl] = part.particles;
+    const m = MATERIALS.crate;
+    ctx.fillStyle = m.color;
+    ctx.strokeStyle = m.dark;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(ps[0].x, ps[0].y);
-    for (let i = 1; i < 4; i++) ctx.lineTo(ps[i].x, ps[i].y);
+    ctx.moveTo(tl.x, tl.y);
+    ctx.lineTo(tr.x, tr.y);
+    ctx.lineTo(br.x, br.y);
+    ctx.lineTo(bl.x, bl.y);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(138, 95, 34, 0.8)';
-    ctx.lineWidth = 1.5;
+    // X cross.
+    ctx.strokeStyle = m.dark;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(ps[0].x, ps[0].y);
-    ctx.lineTo(ps[2].x, ps[2].y);
-    ctx.moveTo(ps[1].x, ps[1].y);
-    ctx.lineTo(ps[3].x, ps[3].y);
+    ctx.moveTo(tl.x, tl.y);
+    ctx.lineTo(br.x, br.y);
+    ctx.moveTo(tr.x, tr.y);
+    ctx.lineTo(bl.x, bl.y);
     ctx.stroke();
   }
 
   drawRope(ctx, part) {
-    const ps = part.particles;
-    ctx.strokeStyle = '#a8845a';
+    ctx.strokeStyle = '#d8c49a';
     ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(ps[0].x, ps[0].y);
-    for (let i = 1; i < ps.length; i++) ctx.lineTo(ps[i].x, ps[i].y);
+    part.particles.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
     ctx.stroke();
-    for (const p of ps) {
-      ctx.fillStyle = '#8a6a3e';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   drawSpring(ctx, part) {
-    const link = part.constraints[0];
-    if (!link) return;
-    const { a, b } = link;
-    const coils = 7;
-    ctx.strokeStyle = '#c3d2e0';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
+    const [a, b] = part.particles;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    ctx.moveTo(a.x, a.y);
-    for (let i = 1; i < coils; i++) {
-      const t = i / coils;
-      const off = (i % 2 === 0 ? 1 : -1) * 9;
-      ctx.lineTo(a.x + dx * t + nx * off, a.y + dy * t + ny * off);
+    ctx.strokeStyle = '#d96a4e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const coils = 6;
+    for (let i = 0; i <= coils * 2; i++) {
+      const t = i / (coils * 2);
+      const off = (i % 2 === 0 ? 0 : (i % 4 === 1 ? 8 : -8));
+      const x = a.x + dx * t + nx * off;
+      const y = a.y + dy * t + ny * off;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
-    ctx.lineTo(b.x, b.y);
     ctx.stroke();
-    this.drawJoint(ctx, a);
-    this.drawJoint(ctx, b);
   }
 
-  drawBomb(ctx, part) {
+  drawBomb(ctx, part, time) {
     const p = part.particles[0];
-    const blink = Math.sin(Date.now() / 90) > 0;
-    ctx.fillStyle = '#22222a';
+    ctx.fillStyle = '#1e1e26';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#55555f';
+    ctx.strokeStyle = '#555';
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = blink ? '#ff5a2e' : '#ffd94a';
+    // Blinking fuse.
+    const blink = Math.floor(time / 12) % 2 === 0;
+    ctx.strokeStyle = '#c98f4e';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 16, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(p.x, p.y - p.r);
+    ctx.quadraticCurveTo(p.x + 8, p.y - p.r - 10, p.x + 12, p.y - p.r - 6);
+    ctx.stroke();
+    if (blink) {
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath();
+      ctx.arc(p.x + 12, p.y - p.r - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   drawEgg(ctx, part) {
     const p = part.particles[0];
-    ctx.fillStyle = part.cracked ? '#d8cdb2' : '#fdf6e3';
+    ctx.fillStyle = '#f7ead2';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, 13, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, p.r * 0.8, p.r, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#b09a6a';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#c9a06a';
+    ctx.lineWidth = 2;
     ctx.stroke();
     if (part.cracked) {
-      ctx.strokeStyle = '#7a5b2e';
+      ctx.strokeStyle = '#7a5a3a';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(p.x - 8, p.y - 4);
-      ctx.lineTo(p.x, p.y + 2);
-      ctx.lineTo(p.x + 7, p.y - 5);
+      ctx.moveTo(p.x - 6, p.y - 12);
+      ctx.lineTo(p.x - 2, p.y - 4);
+      ctx.lineTo(p.x - 7, p.y + 3);
+      ctx.lineTo(p.x, p.y + 10);
       ctx.stroke();
     }
   }
 
   drawEffects(ctx, world) {
     for (const e of world.effects) {
-      const alpha = Math.max(0, e.life / e.maxLife);
-      ctx.globalAlpha = alpha;
+      const a = 1 - e.life / e.maxLife;
+      ctx.globalAlpha = Math.max(0, a);
       ctx.fillStyle = e.color;
       if (e.kind === 'splinter') {
-        ctx.save();
-        ctx.translate(e.x, e.y);
-        ctx.rotate(e.life * 0.3);
-        ctx.fillRect(-e.size, -1, e.size * 2, 2);
-        ctx.restore();
+        ctx.fillRect(e.x - e.size / 2, e.y - e.size / 2, e.size, e.size * 0.5);
       } else {
         ctx.beginPath();
-        ctx.arc(e.x, e.y, e.size * (e.kind === 'dust' ? (1 + (1 - alpha)) : 1), 0, Math.PI * 2);
+        ctx.arc(e.x, e.y, e.size * a + 0.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -452,9 +411,9 @@ export class Renderer {
   }
 
   drawDragLine(ctx, line) {
-    ctx.strokeStyle = 'rgba(255, 217, 74, 0.9)';
-    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = '#ffd94a';
     ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(line.x1, line.y1);
     ctx.lineTo(line.x2, line.y2);
@@ -462,17 +421,20 @@ export class Renderer {
     ctx.setLineDash([]);
     ctx.fillStyle = '#ffd94a';
     ctx.beginPath();
-    ctx.arc(line.x1, line.y1, 5, 0, Math.PI * 2);
-    ctx.arc(line.x2, line.y2, 5, 0, Math.PI * 2);
+    ctx.arc(line.x2, line.y2, 4, 0, Math.PI * 2);
     ctx.fill();
   }
 
   drawGrabLine(ctx, line) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 217, 74, 0.8)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(line.x1, line.y1);
     ctx.lineTo(line.x2, line.y2);
     ctx.stroke();
+    ctx.fillStyle = '#ffd94a';
+    ctx.beginPath();
+    ctx.arc(line.x1, line.y1, 4, 0, Math.PI * 2);
+    ctx.fill();
   }
 }

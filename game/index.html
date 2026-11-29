@@ -7,30 +7,59 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="app">
-  <header id="topbar">
-    <div id="logo">🔧 SCRAPWORKS <span>Junkyard Physics Sandbox</span></div>
-    <div id="score">Score 0 · Parts 0 · Beams snapped 0</div>
-  </header>
-  <div id="toolbar" role="toolbar" aria-label="Build tools"></div>
-  <div id="stage">
-    <aside id="challenges" aria-label="Challenges"></aside>
-    <canvas id="game" width="1280" height="800"></canvas>
-    <div id="title" class="hidden">
-      <h1>SCRAPWORKS</h1>
-      <p class="tag">A junkyard physics sandbox. Build it. Break it. Build it better.</p>
-      <p class="keys">Drag to lay beams &amp; ropes · Click to drop balls, wheels &amp; crates · Grab to pull · Space pauses</p>
-      <p class="start">Click anywhere to start building</p>
-    </div>
-    <div id="banner" class="hidden"></div>
+<header id="topbar">
+  <div class="logo">🔧 SCRAPWORKS</div>
+  <div class="top-stats">
+    <span>Score <strong id="score">0</strong></span>
+    <span>Parts <strong id="parts-count">0</strong></span>
+    <span>Snapped <strong id="snapped-count">0</strong></span>
   </div>
-  <footer id="bottombar">
-    <span id="hint">Build something, then break it better.</span>
-    <span id="status"></span>
-    <span id="fps">60 fps</span>
-  </footer>
-  <div id="debug" style="display:none"></div>
-</div>
+  <div class="top-actions">
+    <button id="btn-pause" class="action-btn">⏸ Pause</button>
+    <button id="btn-wind" class="action-btn">🌬 Wind</button>
+    <button id="btn-clear" class="action-btn">🧹 Clear</button>
+    <button id="btn-sound" class="action-btn">🔊 Sound</button>
+  </div>
+</header>
+
+<nav id="toolbar" aria-label="Build tools"></nav>
+
+<main id="layout">
+  <section id="stage">
+    <canvas id="game" width="1280" height="800"></canvas>
+    <div id="title-overlay">
+      <h1>SCRAPWORKS</h1>
+      <p class="tagline">A junkyard physics sandbox</p>
+      <p class="start-line">Click anywhere to start building</p>
+      <p class="credits">Build · Break · Rebuild — no rules, just gravity</p>
+    </div>
+    <div id="win-banner" class="hidden">
+      <h2>🏆 Challenge Complete!</h2>
+      <p>+500 points</p>
+    </div>
+  </section>
+
+  <aside id="sidebar">
+    <h2 id="challenge-title">Bridge the Gap</h2>
+    <p id="challenge-goal">Roll the ball past the green flag</p>
+    <p id="challenge-hint"></p>
+    <div id="challenges" aria-label="Challenges"></div>
+    <h3>Yard feed</h3>
+    <div id="feed"></div>
+    <div class="keys">
+      <p><strong>Keys:</strong> 1–0 tools · X erase · Space pause</p>
+      <p>C clear · M mute · W wind</p>
+    </div>
+  </aside>
+</main>
+
+<footer id="bottombar">
+  <span id="hint">Drag parts around</span>
+  <span id="status">Running</span>
+  <span id="fps">— fps</span>
+</footer>
+
+<div id="debug"></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
